@@ -39,9 +39,19 @@ jobs:
           submodules: recursive
 
       - uses: ./.github/actions/setup-foundry
+        id: foundry
 
       - name: Check contract sizes
         run: forge build --sizes
+
+      - name: Save build cache from main
+        if: github.event_name == 'push' && steps.foundry.outputs.build-cache-hit != 'true'
+        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: |
+            out/
+            cache/solidity-files-cache.json
+          key: ${{ steps.foundry.outputs.build-cache-key }}
 
       - name: Run tests
         run: forge test

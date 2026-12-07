@@ -39,7 +39,7 @@ jobs:
 
       - uses: ./.github/actions/setup-foundry
         with:
-          cache-solc: 'false'
+          cache: 'false'
 
       - name: Check formatting
         run: forge fmt --check

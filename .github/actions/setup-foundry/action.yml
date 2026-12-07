@@ -1,10 +1,18 @@
 name: Set up Foundry
-description: Install the Foundry nightly and optionally cache Solidity compilers
+description: Install the Foundry nightly and optionally restore compiler and build caches
 
 inputs:
-  cache-solc:
-    description: Cache the compiler downloads for jobs that compile Solidity
+  cache:
+    description: Use compiler and build caches for jobs that compile Solidity
     default: 'true'
+
+outputs:
+  build-cache-key:
+    description: Cache key to save after the contract size check on main
+    value: ${{ steps.build.outputs.cache-primary-key }}
+  build-cache-hit:
+    description: Whether the build cache matched this commit exactly
+    value: ${{ steps.build.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -16,8 +24,32 @@ runs:
         cache: 'false'
 
     - name: Cache Solidity compilers
-      if: inputs.cache-solc == 'true'
+      if: inputs.cache == 'true'
       uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
       with:
         path: ~/.svm
         key: solc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt') }}
+
+    - name: Identify build cache inputs
+      if: inputs.cache == 'true'
+      id: inputs
+      shell: bash
+      env:
+        BUILD_CONFIG: ${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt', '.gitmodules') }}
+      run: |
+        forge_hash=$(sha256sum "$(command -v forge)" | cut -d ' ' -f 1)
+        dependencies=$(git ls-tree HEAD -- lib | git hash-object --stdin)
+        printf 'prefix=foundry-build-v1-%s-%s-%s-%s-%s-\n' \
+          "$RUNNER_OS" "$RUNNER_ARCH" "$forge_hash" "$dependencies" "$BUILD_CONFIG" >> "$GITHUB_OUTPUT"
+
+    # Forge validates source and import hashes before reusing any cached outputs.
+    - name: Restore build cache from main
+      if: inputs.cache == 'true'
+      id: build
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: |
+          out/
+          cache/solidity-files-cache.json
+        key: ${{ steps.inputs.outputs.prefix }}${{ github.sha }}
+        restore-keys: ${{ steps.inputs.outputs.prefix }}
