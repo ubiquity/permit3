@@ -4,15 +4,11 @@ set -euo pipefail
 paths=$(mktemp)
 trap 'rm -f "$paths"' EXIT
 
-diff_options=(--name-only -z --no-renames --ignore-submodules=none)
-if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-  diff_options+=(--merge-base)
-fi
-
 gas=false
 lint=false
 tests=false
-if git diff "${diff_options[@]}" "$BASE_SHA" "$HEAD_SHA" -- > "$paths"; then
+if git diff --name-only -z --no-renames --ignore-submodules=none --merge-base \
+    "$BASE_SHA" "$HEAD_SHA" -- > "$paths"; then
   while IFS= read -r -d '' path; do
     case "$path" in
       README.md|LICENSE|audits/*.pdf|ci-optimization-report.md) ;;

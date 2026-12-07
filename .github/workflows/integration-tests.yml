@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -29,7 +30,7 @@ jobs:
 
   tests:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
