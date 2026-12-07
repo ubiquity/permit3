@@ -1,0 +1,23 @@
+name: Set up Foundry
+description: Install the Foundry nightly and optionally cache Solidity compilers
+
+inputs:
+  cache-solc:
+    description: Cache the compiler downloads for jobs that compile Solidity
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Install Foundry
+      uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+      with:
+        version: nightly
+        cache: 'false'
+
+    - name: Cache Solidity compilers
+      if: inputs.cache-solc == 'true'
+      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: ~/.svm
+        key: solc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt') }}

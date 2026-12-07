@@ -3,7 +3,7 @@
 ## Checklist
 
 - [x] Read the repository guidance, all four workflows, and their inputs. Record the baseline.
-- [ ] Implement and commit change detection, job gating, and runner-minute reductions.
+- [x] Implement and commit change detection, job gating, and runner-minute reductions.
 - [ ] Validate workflows, exercise the change detector, and run Foundry checks locally.
 - [ ] Record results, estimated savings, and any owner actions.
 
@@ -19,3 +19,21 @@ The unauthenticated GitHub Actions runs API returned HTTP 200 with `total_count:
 | Unit Tests (`unit-tests.yml`) | `pull_request`, push to `main` | `tests`, `ubuntu-latest` | Installs dependencies, checks contract sizes, and runs the full default-profile suite including fuzz and invariant tests. | 2–4 min |
 
 There was no `AGENTS.md`, separate CI documentation, local composite action, or CI-only script in the baseline. `README.md` documents the Foundry commands. All jobs already use standard Linux runners. There are no matrices, schedules, deployment jobs, or release jobs. Feature-branch pushes already rely on the PR trigger.
+
+## Job gating and runner setup
+
+Each workflow keeps its original name and `tests` job. A cheap `changes` job runs on every existing event and gates `tests` through a job-level condition. All four workflows keep `pull_request` and pushes to `main`, including draft PRs. Each workflow cancels superseded runs independently for each PR or push ref.
+
+The change detector uses a full-history checkout and `git diff --name-only --merge-base` with the PR event's base and head SHAs. On push it compares the before and after commits directly. It treats renames as a deletion and an addition, recognizes submodule pointer changes, and runs everything when Git cannot compare the revisions. Only the detector needs history. The verification jobs use a shallow checkout with credentials disabled. Gas, Integration Tests, and Unit Tests fetch the exact recursive Git submodule revisions through checkout. Foundry stays on nightly, with the setup action pinned to a commit. The shared setup caches the Solidity compiler downloads using the runner platform and Foundry configuration and lockfile hashes. Fork responses and test results are fetched or generated within each job.
+
+The complete Foundry suites run for relevant pushes and PRs. Both size checks compile the full project. Forge's path selector limits test contracts without determining which tests exercise a changed dependency and still needs a discovery compile. Shared contracts, helpers, and test inheritance span the suites, so this change applies no additional test selector.
+
+| Changed paths | Gas `tests` | Integration Tests `tests` | Lint `tests` | Unit Tests `tests` |
+| --- | --- | --- | --- | --- |
+| `README.md` only | Skip | Skip | Skip | Skip |
+| `src/Permit3.sol` only | Run | Run | Run | Run |
+| `.github/workflows/lint.yml` only | Run | Run | Run | Run |
+| `.gas-snapshot` only | Run | Skip | Skip | Skip |
+| `.forge-snapshots/batchTransferFrom.snap` only | Run | Run | Skip | Run |
+
+The four `changes` jobs run in every example. The detector also treats `LICENSE`, audit PDFs under `audits/`, and this report as documentation. Any path outside the listed exceptions triggers every check, including dependency, toolchain, shared configuration, and CI action changes.
