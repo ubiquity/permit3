@@ -1,0 +1,59 @@
+name: Set up Foundry
+description: Install the Foundry nightly and optionally restore compiler and build caches
+
+inputs:
+  cache:
+    description: Use compiler and build caches for jobs that compile Solidity
+    default: 'true'
+
+outputs:
+  solc-cache-key:
+    description: Cache key to save after installing the compiler on main
+    value: ${{ steps.solc.outputs.cache-primary-key }}
+  solc-cache-hit:
+    description: Whether the compiler cache was restored
+    value: ${{ steps.solc.outputs.cache-hit }}
+  build-cache-key:
+    description: Cache key to save after the contract size check
+    value: ${{ steps.build.outputs.cache-primary-key }}
+  build-cache-hit:
+    description: Whether the build cache matched this commit exactly
+    value: ${{ steps.build.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Foundry
+      uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+      with:
+        version: nightly
+        cache: 'false'
+
+    - name: Restore Solidity compilers
+      if: inputs.cache == 'true'
+      id: solc
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: ~/.svm
+        key: solc-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt') }}
+
+    - name: Identify build cache inputs
+      if: inputs.cache == 'true'
+      id: inputs
+      shell: bash
+      run: |
+        forge_hash=$(sha256sum "$(command -v forge)" | cut -d ' ' -f 1)
+        tree=$(git rev-parse 'HEAD^{tree}')
+        printf 'key=foundry-build-v2-%s-%s-%s-%s\n' \
+          "$RUNNER_OS" "$RUNNER_ARCH" "$forge_hash" "$tree" >> "$GITHUB_OUTPUT"
+
+    # An exact tree match prevents deleted sources from leaving stale artifacts.
+    - name: Restore matching build artifacts
+      if: inputs.cache == 'true'
+      id: build
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: |
+          out/
+          cache/solidity-files-cache.json
+        key: ${{ steps.inputs.outputs.key }}

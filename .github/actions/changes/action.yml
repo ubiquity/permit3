@@ -1,0 +1,23 @@
+name: Detect changes for Foundry CI
+description: Classify changed paths for the gas, lint, and test workflows
+
+outputs:
+  gas:
+    description: Whether to check gas snapshots
+    value: ${{ steps.diff.outputs.gas }}
+  lint:
+    description: Whether to check formatting
+    value: ${{ steps.diff.outputs.lint }}
+  tests:
+    description: Whether to check contract sizes and run the test suites
+    value: ${{ steps.diff.outputs.tests }}
+
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: bash "$GITHUB_ACTION_PATH/detect.sh"

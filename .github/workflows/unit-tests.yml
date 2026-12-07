@@ -6,22 +6,60 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  tests:
+  changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.diff.outputs.tests }}
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          version: nightly
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/changes
+        id: diff
 
-      - name: Install dependencies
-        run: forge install
+  tests:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.run == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: ./.github/actions/setup-foundry
+        id: foundry
 
       - name: Check contract sizes
         run: forge build --sizes
+
+      - name: Save Solidity compilers from main
+        if: github.event_name == 'push' && steps.foundry.outputs.solc-cache-hit != 'true'
+        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: ~/.svm
+          key: ${{ steps.foundry.outputs.solc-cache-key }}
+
+      - name: Save verified build artifacts
+        if: steps.foundry.outputs.build-cache-hit != 'true'
+        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: |
+            out/
+            cache/solidity-files-cache.json
+          key: ${{ steps.foundry.outputs.build-cache-key }}
 
       - name: Run tests
         run: forge test
