@@ -7,8 +7,14 @@ inputs:
     default: 'true'
 
 outputs:
+  solc-cache-key:
+    description: Cache key to save after installing the compiler on main
+    value: ${{ steps.solc.outputs.cache-primary-key }}
+  solc-cache-hit:
+    description: Whether the compiler cache was restored
+    value: ${{ steps.solc.outputs.cache-hit }}
   build-cache-key:
-    description: Cache key to save after the contract size check on main
+    description: Cache key to save after the contract size check
     value: ${{ steps.build.outputs.cache-primary-key }}
   build-cache-hit:
     description: Whether the build cache matched this commit exactly
@@ -23,27 +29,26 @@ runs:
         version: nightly
         cache: 'false'
 
-    - name: Cache Solidity compilers
+    - name: Restore Solidity compilers
       if: inputs.cache == 'true'
-      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      id: solc
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
       with:
         path: ~/.svm
-        key: solc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt') }}
+        key: solc-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt') }}
 
     - name: Identify build cache inputs
       if: inputs.cache == 'true'
       id: inputs
       shell: bash
-      env:
-        BUILD_CONFIG: ${{ hashFiles('foundry.toml', 'foundry.lock', 'remappings.txt', '.gitmodules') }}
       run: |
         forge_hash=$(sha256sum "$(command -v forge)" | cut -d ' ' -f 1)
-        dependencies=$(git ls-tree HEAD -- lib | git hash-object --stdin)
-        printf 'prefix=foundry-build-v1-%s-%s-%s-%s-%s-\n' \
-          "$RUNNER_OS" "$RUNNER_ARCH" "$forge_hash" "$dependencies" "$BUILD_CONFIG" >> "$GITHUB_OUTPUT"
+        tree=$(git rev-parse 'HEAD^{tree}')
+        printf 'key=foundry-build-v2-%s-%s-%s-%s\n' \
+          "$RUNNER_OS" "$RUNNER_ARCH" "$forge_hash" "$tree" >> "$GITHUB_OUTPUT"
 
-    # Forge validates source and import hashes before reusing any cached outputs.
-    - name: Restore build cache from main
+    # An exact tree match prevents deleted sources from leaving stale artifacts.
+    - name: Restore matching build artifacts
       if: inputs.cache == 'true'
       id: build
       uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
@@ -51,5 +56,4 @@ runs:
         path: |
           out/
           cache/solidity-files-cache.json
-        key: ${{ steps.inputs.outputs.prefix }}${{ github.sha }}
-        restore-keys: ${{ steps.inputs.outputs.prefix }}
+        key: ${{ steps.inputs.outputs.key }}

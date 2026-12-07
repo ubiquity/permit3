@@ -45,8 +45,15 @@ jobs:
       - name: Check contract sizes
         run: forge build --sizes
 
-      - name: Save build cache from main
-        if: github.event_name == 'push' && steps.foundry.outputs.build-cache-hit != 'true'
+      - name: Save Solidity compilers from main
+        if: github.event_name == 'push' && steps.foundry.outputs.solc-cache-hit != 'true'
+        uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: ~/.svm
+          key: ${{ steps.foundry.outputs.solc-cache-key }}
+
+      - name: Save verified build artifacts
+        if: steps.foundry.outputs.build-cache-hit != 'true'
         uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
         with:
           path: |
